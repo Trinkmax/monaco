@@ -28,15 +28,18 @@ function buildAndroidIntent(placeId: string, fallbackUrl: string) {
   );
 }
 
-function buildIosScheme(placeId: string) {
-  return `comgooglemaps://?q=place_id:${encodeURIComponent(placeId)}&mapclient=ios`;
+function buildIosUniversalUrl(placeId: string) {
+  // Universal link oficial de Maps — iOS lo intercepta y abre Google Maps app
+  // (sesión nativa, sin login). `query_place_id` resuelve el lugar exacto.
+  // Desde ahí: tap "Reseñas" → "Escribir". Sin webview, sin login.
+  return `https://www.google.com/maps/search/?api=1&query=Google&query_place_id=${encodeURIComponent(placeId)}`;
 }
 
 export function RedirectBridge({ placeId }: { placeId: string }) {
   const [status, setStatus] = useState<'redirecting' | 'manual' | 'error'>(
     'redirecting',
   );
-  const webUrlRef = useRef<string>('');
+  const manualUrlRef = useRef<string>('');
 
   useEffect(() => {
     if (!placeId) {
@@ -45,8 +48,9 @@ export function RedirectBridge({ placeId }: { placeId: string }) {
     }
 
     const webUrl = buildWebReviewUrl(placeId);
-    webUrlRef.current = webUrl;
+    const iosUrl = buildIosUniversalUrl(placeId);
     const platform = detectPlatform(navigator.userAgent);
+    manualUrlRef.current = platform === 'ios' ? iosUrl : webUrl;
 
     const launchTimer = window.setTimeout(() => {
       try {
@@ -56,21 +60,9 @@ export function RedirectBridge({ placeId }: { placeId: string }) {
         }
 
         if (platform === 'ios') {
-          const startedAt = Date.now();
-          const scheme = buildIosScheme(placeId);
-
-          const fallback = window.setTimeout(() => {
-            const stillHere = Date.now() - startedAt < 1500 && !document.hidden;
-            if (stillHere) window.location.replace(webUrl);
-          }, 500);
-
-          const onHide = () => {
-            if (document.hidden) window.clearTimeout(fallback);
-          };
-          document.addEventListener('visibilitychange', onHide, { once: true });
-          window.addEventListener('pagehide', onHide, { once: true });
-
-          window.location.href = scheme;
+          // Universal link → iOS abre Maps app nativa (logueada) directo al lugar.
+          // 2 toques en Maps después: "Reseñas" → "Escribir".
+          window.location.replace(iosUrl);
           return;
         }
 
@@ -110,7 +102,7 @@ export function RedirectBridge({ placeId }: { placeId: string }) {
               Tocá el botón para continuar a Google Reviews.
             </p>
             <a
-              href={webUrlRef.current}
+              href={manualUrlRef.current}
               rel="noopener noreferrer"
               className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-neutral-950 transition hover:bg-neutral-200"
             >
